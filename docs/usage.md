@@ -499,7 +499,7 @@ Set `benchmark=True` when running systematic parameter evaluation:
 - If transformation estimation fails or produces `None`, the identity matrix (`np.eye(3)` for `projective`, `np.eye(2, 3)` for `affine`) is used instead of the last known matrix.
 - Log warnings about missing matches and fallback matrices are suppressed for cleaner batch output, and the learning-based resolution warning and the PyPI update check are skipped.
 
-See [Stabilo-Optimize](https://github.com/rfonod/stabilo-optimize) for a dedicated benchmarking and hyperparameter-tuning framework built on top of Stabilo.
+See [Stabilo Benchmark](https://github.com/rfonod/stabilo-benchmark) to benchmark and tune complete registration pipelines (detector, descriptor, matcher, robust estimator, and object masking) run through Stabilo on static and dynamic urban scenes, at an offline and a real-time compute budget. It accompanies the paper [arXiv:2611.17190](https://arxiv.org/abs/2611.17190); its data record is [10.5281/zenodo.23623540](https://doi.org/10.5281/zenodo.23623540).
 
 ---
 

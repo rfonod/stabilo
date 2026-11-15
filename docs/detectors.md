@@ -54,3 +54,7 @@ Most problems reported with the learned detectors come from one of these two pro
 - **Use `xfeat`, `disk`, `dedode`, or `loftr`** only for footage that stays within about 30 degrees of the reference orientation, with a reduced `downsample_ratio`, and preferably on a GPU.
 
 Classical and learned detectors receive the same CLAHE, downsampling, and exclusion-mask handling, and keypoints are always rescaled to full resolution before estimation. The detector-specific options (BRISK, KAZE, and AKAZE thresholds, LoFTR, DISK, and DeDoDe weights) are listed in [Usage: Configuration parameters](usage.md#8-configuration-parameters).
+
+## Benchmark
+
+[Stabilo Benchmark](https://github.com/rfonod/stabilo-benchmark) evaluates complete registration pipelines run through stabilo (detector, descriptor, matcher, robust estimator, and object masking) for reference-based stabilization of hovering-drone video over static and dynamic urban scenes, at an offline and a real-time compute budget, and can be used to benchmark and tune them. Its stored results were produced with stabilo 1.4.5. The protocols and results are in the paper, [*Consensus Capture in Reference-Based UAV Video Stabilization: A Benchmark on Dynamic Urban Scenes*](https://arxiv.org/abs/2611.17190), and the inputs and every campaign's results are in its [data record](https://doi.org/10.5281/zenodo.23623540).

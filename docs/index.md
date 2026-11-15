@@ -1,6 +1,6 @@
 # Stabilo
 
-**Stabilo** stabilizes video frames and tracked object trajectories against a chosen reference frame, using robust homography or affine registration with optional exclusion masks for dynamic regions. It is the registration engine behind [Geo-trax](https://github.com/rfonod/geo-trax) and is tuned with [Stabilo-Optimize](https://github.com/rfonod/stabilo-optimize).
+**Stabilo** stabilizes video frames and tracked object trajectories against a chosen reference frame, using robust homography or affine registration with optional exclusion masks for dynamic regions. It is the registration engine behind [Geo-trax](https://github.com/rfonod/geo-trax), and its pipelines and parameters can be benchmarked and tuned with [Stabilo Benchmark](https://github.com/rfonod/stabilo-benchmark) ([paper](https://arxiv.org/abs/2611.17190)).
 
 ## What it does
 
@@ -62,4 +62,4 @@ A 14-second 4K demo of stabilo on drone footage:
 - [Feature detectors and matchers](detectors.md): which detector to pick, and the rotation and memory limits of the learned ones.
 - [CUDA](cuda.md): building OpenCV with CUDA for `--gpu`.
 - [CLI reference](cli.md) and [API reference](api.md).
-- [Citation](citation.md): how to cite stabilo in your work.
+- [Citation](citation.md): how to cite stabilo in your work, and the benchmark of its pipelines.

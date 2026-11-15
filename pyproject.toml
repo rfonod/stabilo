@@ -91,6 +91,7 @@ Documentation = "https://rfonod.github.io/stabilo/"
 Repository = "https://github.com/rfonod/stabilo/"
 Changelog = "https://github.com/rfonod/stabilo/releases"
 Issues = "https://github.com/rfonod/stabilo/issues/"
+Benchmark = "https://github.com/rfonod/stabilo-benchmark/"
 
 [tool.ruff]
 line-length = 120
