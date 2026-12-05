@@ -52,7 +52,6 @@ Usage:
 
 import math
 import os
-import sys
 from pathlib import Path
 from typing import Union
 
@@ -182,6 +181,8 @@ class Stabilizer:
             filter_ratio (float): Lowe's ratio for 'ratio', or the distance-threshold ratio for
                 'distance'.
             match_query_frame (str): Whose descriptors are the knnMatch query, 'reference' or 'current'.
+            match_bidirectional (bool): Also match in the opposite direction and keep only the matches
+                that survive the filter both ways. Ignored by 'lightglue' and 'loftr'.
             transformation_type (str): 'projective' (3x3 homography) or 'affine' (2x3, partial affine).
             ransac_method (int): OpenCV robust-estimation flag, a value of VALID_RANSAC_METHODS_DICT
                 (default 38, MAGSAC++). 'affine' supports only 4 (LMEDS) and 8 (RANSAC).
@@ -483,13 +484,16 @@ class Stabilizer:
         """
         Set the frame that every later frame is aligned to, and detect its features.
 
-        Call it again to change the reference. The process exits if frame is None.
+        Call it again to change the reference.
 
         Args:
             frame: BGR image.
             boxes: Regions to exclude from feature detection, typically moving objects, one per row
                 in box_format. Ignored when mask_use is False.
             box_format: 'xywh', 'xywha', 'four', 'polygon', or 'circle'; see create_binary_mask().
+
+        Raises:
+            ValueError: If frame is None, or boxes do not fit box_format.
         """
         self.process_frame(frame, boxes, box_format, is_reference=True)
 
@@ -500,7 +504,7 @@ class Stabilizer:
 
         Read the result with warp_cur_frame(), transform_cur_boxes(), or get_cur_trans_matrix().
         When estimation fails, the last successful matrix is kept (the identity when benchmark is
-        True). The process exits if frame is None.
+        True).
 
         Args:
             frame: BGR image to stabilize.
@@ -508,6 +512,10 @@ class Stabilizer:
                 also the boxes that transform_cur_boxes() maps. Ignored when mask_use is False, in
                 which case transform_cur_boxes() returns None.
             box_format: 'xywh', 'xywha', 'four', 'polygon', or 'circle'; see create_binary_mask().
+
+        Raises:
+            ValueError: If frame is None, or boxes do not fit box_format.
+            RuntimeError: If no reference frame has been set.
         """
         success = self.process_frame(frame, boxes, box_format, is_reference=False)
         if success:
@@ -539,11 +547,16 @@ class Stabilizer:
         """
         Store a frame and its boxes, build its exclusion mask, and detect its features.
 
-        Called by set_ref_frame() and stabilize(). Returns True; the process exits if frame is None.
+        Called by set_ref_frame() and stabilize(). Returns True.
+
+        Raises:
+            ValueError: If frame is None, or boxes do not fit box_format.
+            RuntimeError: If is_reference is False and no reference frame has been set.
         """
         if frame is None:
-            self.logger.error(f'{"Reference" if is_reference else "Current"} frame is invalid.')
-            sys.exit(1)
+            raise ValueError(f'{"Reference" if is_reference else "Current"} frame is None.')
+        if not is_reference and self.h is None:
+            raise RuntimeError("Reference frame is not set; call set_ref_frame() before stabilize().")
 
         if self.mask_use:
             if boxes is None:
@@ -748,8 +761,7 @@ class Stabilizer:
         Produce reference/current point correspondences using LoFTR.
         """
         if self._loftr_ref_tensor is None:
-            self.logger.error("Reference frame is not set.")
-            sys.exit(1)
+            raise RuntimeError("Reference frame is not set; call set_ref_frame() before stabilize().")
 
         from . import dl  # noqa: PLC0415
 
@@ -778,6 +790,9 @@ class Stabilizer:
         """
         Match two descriptor sets with the configured matcher and filter.
 
+        With match_bidirectional, only the matches that also survive the filter with desc2 as the
+        query are kept, in their desc1-query order.
+
         Returns:
             The surviving cv2.DMatch list, with desc1 as the query; empty if either set is None.
         """
@@ -795,6 +810,24 @@ class Stabilizer:
                 self.logger.warning(f'Only {len(good_matches)} good matches were found.')
             return list(good_matches)
 
+        good_matches = self._match_one_way(desc1, desc2)
+        cross_checked = self.matcher_name == 'bf' and self.filter_type != 'ratio' and not self.gpu
+        if self.match_bidirectional and good_matches and not cross_checked:
+            reverse = {(m.trainIdx, m.queryIdx) for m in self._match_one_way(desc2, desc1)}
+            good_matches = [m for m in good_matches if (m.queryIdx, m.trainIdx) in reverse]
+
+        if len(good_matches) <= self.min_good_match_count_warning:
+            self.logger.warning(f'Only {len(good_matches)} good matches were found.')
+
+        return good_matches
+
+    def _match_one_way(self, desc1: np.ndarray, desc2: np.ndarray) -> list:
+        """
+        Match desc1 (the query) against desc2 and apply the configured filter.
+
+        Returns:
+            The surviving cv2.DMatch list; empty if OpenCV fails to match.
+        """
         if self.gpu:
             if desc1 is self.ref_desc:
                 desc1 = self.ref_desc_gpu
@@ -838,9 +871,6 @@ class Stabilizer:
         except cv2.error as e:
             self.logger.error(f"Matches couldn't be found. \n Error: {e}")
             return []
-
-        if len(good_matches) <= self.min_good_match_count_warning:
-            self.logger.warning(f'Only {len(good_matches)} good matches were found.')
 
         return list(good_matches)
 
@@ -917,10 +947,13 @@ class Stabilizer:
 
         Returns:
             A uint8 mask, 255 where features may be detected and 0 in the excluded regions.
+
+        Raises:
+            ValueError: If box_format is not one of the formats above, or boxes do not fit it.
+            RuntimeError: If no reference frame has been set, so the mask size is unknown.
         """
         if self.h is None or self.w is None:
-            self.logger.error("Reference frame is not set.")
-            sys.exit(1)
+            raise RuntimeError("Reference frame is not set; call set_ref_frame() first.")
 
         mask = np.full((self.h, self.w), 255, dtype=np.uint8)
 
@@ -968,8 +1001,7 @@ class Stabilizer:
             if circles.ndim == 1:
                 circles = circles.reshape(1, -1)
             if circles.ndim != 2 or circles.shape[1] != 3:
-                self.logger.error("Circle format requires shape (N, 3) with [x_center, y_center, radius].")
-                sys.exit(1)
+                raise ValueError("Circle format requires shape (N, 3) with [x_center, y_center, radius].")
             for xc, yc, radius in self._drop_non_finite(circles):
                 radius_margin = max(int(round(radius * (1 + self.mask_margin_ratio))), 1)
                 center = int(round(xc)), int(round(yc))
@@ -979,8 +1011,7 @@ class Stabilizer:
                 cv2.circle(mask, center, radius_margin, 0, thickness=-1)
 
         else:
-            self.logger.error(f"Unsupported box format: {box_format}")
-            sys.exit(1)
+            raise ValueError(f"Unsupported box format: {box_format}")
 
         return mask
 
@@ -1032,24 +1063,20 @@ class Stabilizer:
             elif polygons.ndim == 3 and polygons.shape[2] == 2:
                 polygons = [poly for poly in polygons]
             else:
-                self.logger.error("Invalid polygon input shape.")
-                sys.exit(1)
+                raise ValueError("Invalid polygon input shape.")
 
         normalized_polygons = []
         for polygon in polygons:
             points = np.asarray(polygon, dtype=np.float32)
             if points.ndim == 1:
                 if points.size < 6 or points.size % 2 != 0:
-                    self.logger.error("Polygon rows must contain at least 3 (x, y) points.")
-                    sys.exit(1)
+                    raise ValueError("Polygon rows must contain at least 3 (x, y) points.")
                 points = points.reshape(-1, 2)
             elif points.ndim != 2 or points.shape[1] != 2:
-                self.logger.error("Each polygon must be shape (N, 2) or flattened [x1, y1, ..., xN, yN].")
-                sys.exit(1)
+                raise ValueError("Each polygon must be shape (N, 2) or flattened [x1, y1, ..., xN, yN].")
 
             if points.shape[0] < 3:
-                self.logger.error("Polygons must have at least 3 vertices.")
-                sys.exit(1)
+                raise ValueError("Polygons must have at least 3 vertices.")
             normalized_polygons.append(points)
 
         return normalized_polygons
@@ -1072,12 +1099,14 @@ class Stabilizer:
         Returns:
             The warped frame, at the reference frame's size; the input frame unchanged if no matrix
                 is available yet; None if frame is None.
+
+        Raises:
+            RuntimeError: If no reference frame has been set.
         """
         if frame is None:
             return None
         if self.w is None or self.h is None:
-            self.logger.error("Reference frame is not set.")
-            sys.exit(1)
+            raise RuntimeError("Reference frame is not set; call set_ref_frame() first.")
         if self.cur_trans_matrix is None:
             self.logger.warning("Transformation matrix is None.")
             return frame
@@ -1310,6 +1339,8 @@ class Stabilizer:
             raise ValueError(
                 f"Invalid match_query_frame: {self.match_query_frame}. Choose from {self.VALID_MATCH_QUERY_FRAMES}"
             )
+        if not isinstance(self.match_bidirectional, bool):
+            raise ValueError(f"Invalid match_bidirectional: {self.match_bidirectional!r}. It should be True or False")
         if self.ransac_method not in self.VALID_RANSAC_METHODS_DICT.values():
             raise ValueError(
                 f"Invalid RANSAC method: {self.ransac_method}. Choose from {self.describe_ransac_methods()}"

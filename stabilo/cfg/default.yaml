@@ -49,11 +49,19 @@ ref_multiplier: 2.0  # Reference frame detects ref_multiplier x max_features key
 # -----------------------------------------------------------------------------
 # 'bf' and 'flann' are OpenCV descriptor matchers. 'lightglue' is a learned matcher
 # (kornia) and is only compatible with the 'disk', 'dedode', and 'keynet' detectors;
-# it does its own filtering, so 'filter_type' is ignored when it is selected.
+# it does its own filtering, so 'filter_type' and 'match_bidirectional' are ignored
+# when it is selected.
+#
+# Matching is asymmetric: 'match_query_frame' picks whose descriptors are matched
+# against the other's. 'match_bidirectional' also matches in the opposite direction
+# and keeps only the pairs that survive the filter both ways (a mutual check). The
+# 'bf' matcher already cross-checks on the CPU when filter_type is 'none' or
+# 'distance', so there it changes nothing.
 matcher_name: 'bf'  # ['bf', 'flann', 'lightglue']
 filter_type: 'ratio'  # ['none', 'ratio', 'distance']
 filter_ratio: 0.9  # Lowe's ratio ('ratio') or distance-threshold ratio ('distance'); (0.0, 1.0]
 match_query_frame: 'reference'  # Which frame's descriptors are the knnMatch query; ['reference', 'current']
+match_bidirectional: false  # Keep only matches that survive the filter in both directions; [true, false]
 
 # -----------------------------------------------------------------------------
 # Transformation estimation

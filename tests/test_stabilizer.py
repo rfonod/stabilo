@@ -986,3 +986,103 @@ def test_gpu_vs_cpu_produce_comparable_results(images):
     assert cpu_inliers is not None and gpu_inliers is not None
     assert gpu_inliers > 0
     assert gpu_inliers >= cpu_inliers * 0.2
+
+
+@pytest.mark.parametrize('method', ['set_ref_frame', 'stabilize'])
+def test_none_frame_raises_value_error(images, method):
+    """A library call must raise, not exit the caller's process."""
+    stab = Stabilizer()
+    stab.set_ref_frame(images[1])
+    with pytest.raises(ValueError, match='frame is None'):
+        getattr(stab, method)(None)
+
+
+@pytest.mark.parametrize('call', ['stabilize', 'create_binary_mask', 'warp_frame'])
+def test_use_before_reference_raises_runtime_error(images, call):
+    stab = Stabilizer(mask_use=False)
+    args = {
+        'stabilize': (images[0],),
+        'create_binary_mask': (np.array([[10, 10, 5, 5]]), 'xywh'),
+        'warp_frame': (images[0],),
+    }[call]
+    with pytest.raises(RuntimeError, match='Reference frame is not set'):
+        getattr(stab, call)(*args)
+
+
+@pytest.mark.parametrize(
+    'boxes, box_format',
+    [
+        (np.array([[10, 10, 5, 5]]), 'not-a-format'),
+        (np.array([[10, 10, 5, 5]]), 'circle'),
+        (np.zeros((2, 3, 4)), 'polygon'),
+        (np.array([[10, 10, 20, 20]]), 'polygon'),
+        ([np.zeros((3, 3))], 'polygon'),
+        ([np.zeros((2, 2))], 'polygon'),
+    ],
+)
+def test_malformed_boxes_raise_value_error(images, boxes, box_format):
+    stab = Stabilizer()
+    stab.set_ref_frame(images[1])
+    with pytest.raises(ValueError):
+        stab.create_binary_mask(boxes, box_format)
+
+
+def _match_pairs(stab, frames):
+    cur_frame, ref_frame = frames
+    stab.set_ref_frame(ref_frame)
+    stab.stabilize(cur_frame)
+    query, train = (
+        (stab.cur_desc, stab.ref_desc) if stab.match_query_frame == 'current' else (stab.ref_desc, stab.cur_desc)
+    )
+    return {(m.queryIdx, m.trainIdx) for m in stab.get_matches(query, train)}, query, train
+
+
+def test_invalid_match_bidirectional():
+    with pytest.raises(ValueError, match='match_bidirectional'):
+        Stabilizer(match_bidirectional='yes')
+
+
+@pytest.mark.parametrize('detector_name, matcher_name', [('orb', 'bf'), ('sift', 'bf'), ('sift', 'flann')])
+@pytest.mark.parametrize('match_query_frame', ['reference', 'current'])
+def test_bidirectional_matches_are_mutual_one_way_matches(images, detector_name, matcher_name, match_query_frame):
+    """
+    Every two-way match is a one-way match that the reverse direction also keeps.
+
+    ORB with FLANN is left out: its LSH index draws from OpenCV's global RNG, so two calls on the
+    same descriptors need not return the same matches.
+    """
+    kw = dict(detector_name=detector_name, matcher_name=matcher_name, match_query_frame=match_query_frame)
+    one_way, _, _ = _match_pairs(Stabilizer(**kw), images)
+    stab = Stabilizer(match_bidirectional=True, **kw)
+    two_way, query, train = _match_pairs(stab, images)
+    reverse = {(m.trainIdx, m.queryIdx) for m in stab._match_one_way(train, query)}
+
+    assert two_way
+    assert two_way <= one_way
+    assert two_way <= reverse
+    assert two_way == one_way & reverse
+
+
+@pytest.mark.parametrize('filter_type', ['none', 'distance'])
+def test_bidirectional_is_a_no_op_for_cross_checked_bf(images, filter_type):
+    """The CPU brute-force matcher already cross-checks unless the ratio test is used."""
+    cur_frame, ref_frame = images
+    matrices = []
+    for bidirectional in (False, True):
+        stab = Stabilizer(filter_type=filter_type, match_bidirectional=bidirectional)
+        stab.set_ref_frame(ref_frame)
+        stab.stabilize(cur_frame)
+        matrices.append(stab.get_cur_trans_matrix())
+    np.testing.assert_array_equal(*matrices)
+
+
+def test_bidirectional_default_is_off_and_bit_identical(images):
+    cur_frame, ref_frame = images
+    matrices = []
+    for kw in ({}, {'match_bidirectional': False}):
+        stab = Stabilizer(downsample_ratio=1.0, **kw)
+        stab.set_ref_frame(ref_frame)
+        stab.stabilize(cur_frame)
+        matrices.append(stab.get_cur_trans_matrix())
+    assert Stabilizer().match_bidirectional is False
+    np.testing.assert_array_equal(*matrices)

@@ -19,7 +19,7 @@
 
 ## Installation
 
-It is recommended to create and activate a **Python virtual environment** (Python >= 3.11 and <= 3.13) first:
+It is recommended to create and activate a **Python virtual environment** (Python >= 3.11 and <= 3.14) first:
 
 ```bash
 python3.11 -m venv .venv
@@ -97,7 +97,7 @@ Stabilo ships classical OpenCV detectors and learning-based detectors/matchers f
 
 <!-- --8<-- [end:detector-table] -->
 
-Three matchers are available: `bf` (brute force) and `flann` work with every detector, while the learned `lightglue` pairs with `disk`, `dedode`, and `keynet`. `loftr` is detector-free: it matches an image pair directly, so `filter_type` and the `bf`/`flann` choice of `matcher_name` are ignored (`lightglue` is rejected). Full details in [docs/usage.md](docs/usage.md#9-feature-detectors).
+Three matchers are available: `bf` (brute force) and `flann` work with every detector, while the learned `lightglue` pairs with `disk`, `dedode`, and `keynet`. `loftr` is detector-free: it matches an image pair directly, so `filter_type` and the `bf`/`flann` choice of `matcher_name` are ignored (`lightglue` is rejected). `match_bidirectional=True` (`--match-bidirectional`) keeps only the matches found in both directions. Full details in [docs/usage.md](docs/usage.md#9-feature-detectors).
 
 > [!NOTE]
 > **A benchmark of these pipelines.** [Stabilo Benchmark](https://github.com/rfonod/stabilo-benchmark) evaluates complete registration pipelines run through Stabilo (detector, descriptor, matcher, robust estimator, and object masking) for reference-based stabilization of hovering-drone video over static and dynamic urban scenes, at an offline and a real-time compute budget. See the [paper](https://arxiv.org/abs/2611.17190) and its [data record](https://doi.org/10.5281/zenodo.23623540); the stored results were produced with stabilo 1.4.5.
@@ -127,7 +127,6 @@ Three matchers are available: `bf` (brute force) and `flann` work with every det
 <details>
 <summary><b>🚀 Planned Enhancements</b></summary>
 
-- **Bi-directional Matching**: Implementing bi-directional matching to enhance the robustness of keypoint matching.
 - **Additional Feature Detectors**: Adding support for more feature detectors and matchers to provide users with a wider range of options for stabilization.
 
 </details>

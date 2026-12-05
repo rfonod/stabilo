@@ -163,6 +163,7 @@ def stabilize_video(args, kwargs, logger):
         logger.warning('Interrupted by user.')
     except Exception as e:
         logger.error(f'Error processing frames: {e}')
+        sys.exit(1)
     finally:
         close_streams(args, reader, pbar, writer_vid, writer_viz)
 
@@ -325,6 +326,6 @@ def run(args, logger):
     """
     Execute the 'video' subcommand.
     """
-    _, kwargs = separate_cli_arguments(args)
+    _, kwargs = separate_cli_arguments(args, logger)
     kwargs['logger'] = logger
     stabilize_video(args, kwargs, logger)

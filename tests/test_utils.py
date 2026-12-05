@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import numpy as np
+import pytest
 
 from stabilo.utils import clip_polygon, detect_delimiter, four2xywh, is_box_rotated, load_config, xywh2four, xywha2four
 
@@ -85,3 +86,8 @@ def test_clip_polygon_huge_triangle_keeps_its_edges():
     triangle = np.array([[0.0, 0.0], [3e9, 0.0], [3e9, 3e9]])
     clipped = clip_polygon(triangle, -100, 100)
     assert _polygon_area(clipped) == 100 * 100 / 2
+
+
+def test_load_config_missing_file_raises(tmp_path):
+    with pytest.raises(FileNotFoundError, match='not found'):
+        load_config(str(tmp_path / 'missing.yaml'))
