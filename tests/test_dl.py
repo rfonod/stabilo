@@ -190,6 +190,13 @@ def test_loftr_stabilize(images):
     stab.stabilize(cur_frame)
     assert stab.get_cur_trans_matrix() is not None
 
+    cur_pts, ref_pts, inlier_mask = stab.get_cur_matches()
+    assert cur_pts.shape == ref_pts.shape == (stab.get_cur_num_matches(), 2)
+    assert inlier_mask.sum() == stab.get_cur_inliers_count()
+    assert stab.get_ref_features() is None and stab.get_cur_features() is None
+    h, w = cur_frame.shape[:2]
+    assert cur_pts[:, 0].max() > w / 2 and cur_pts[:, 1].max() > h / 2
+
 
 @requires_dl
 @pytest.mark.parametrize('downsample_ratio', [0.75, 1.0])

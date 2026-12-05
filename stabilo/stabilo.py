@@ -290,6 +290,7 @@ class Stabilizer:
         self.ref_pts, self.cur_pts = None, None
         self.cur_trans_matrix, self.trans_matrix_last_known = None, None
         self.cur_inliers, self.cur_inliers_count = None, None
+        self._cur_matches = None
         self.h, self.w = None, None
         self.identity_matrix = None
         self.gpu_stream = None
@@ -926,6 +927,7 @@ class Stabilizer:
 
         self.cur_inliers = inliers
         self.cur_inliers_count = inliers_count
+        self._cur_matches = (self.cur_pts, self.ref_pts, inliers) if inliers_count is not None else None
 
     @timer(PROFILING)
     def create_binary_mask(self, boxes: np.ndarray, box_format: str) -> np.ndarray:
@@ -1223,6 +1225,65 @@ class Stabilizer:
         denominator of the inlier ratio, or None before the first stabilize().
         """
         return len(self.cur_inliers) if self.cur_inliers is not None else None
+
+    def get_cur_matches(self) -> Union[tuple, None]:
+        """
+        Return the point correspondences behind the current matrix and the estimator's inlier mask.
+
+        The result is `(cur_pts, ref_pts, inlier_mask)`: two float32 arrays of shape (N, 2) holding
+        the N filtered matches handed to the estimator, in full-resolution pixel coordinates of the
+        current and the reference frame whatever downsample_ratio is, and a bool array of shape (N,)
+        that is True for the inliers, so `inlier_mask.sum() == get_cur_inliers_count()`. Row i of
+        `cur_pts` corresponds to row i of `ref_pts`. The arrays are copies, safe to modify.
+
+        Returns None before the first stabilize() and whenever the last estimation failed, so that
+        points are never paired with a fallback matrix (the last known one, or the identity when
+        benchmark is True). Like the other get_cur_* methods it describes the last stabilize(), and
+        a later set_ref_frame() does not clear it.
+        """
+        if self._cur_matches is None:
+            return None
+        cur_pts, ref_pts, inliers = self._cur_matches
+        return (
+            np.array(cur_pts, dtype=np.float32).reshape(-1, 2),
+            np.array(ref_pts, dtype=np.float32).reshape(-1, 2),
+            np.asarray(inliers).ravel().astype(bool),
+        )
+
+    def get_ref_features(self) -> Union[tuple, None]:
+        """
+        Return the reference frame's keypoints and descriptors, as the matcher sees them.
+
+        The result is `(pts, desc)`: a float32 array of shape (N, 2) with the keypoint positions in
+        full-resolution pixel coordinates whatever downsample_ratio is, and the (N, D) descriptors
+        handed to the matcher. Those are float32 for SIFT, KAZE and the learning-based detectors
+        (L2), RootSIFT-normalized for 'rsift', and packed uint8 bits for ORB, BRISK and AKAZE
+        (Hamming). Keypoints excluded by the mask are absent. Both arrays are copies.
+
+        Returns None before set_ref_frame(), when detection found nothing, and for 'loftr', which
+        is detector-free.
+        """
+        return self._features(self.ref_kpts, self.ref_desc)
+
+    def get_cur_features(self) -> Union[tuple, None]:
+        """
+        Return the current frame's keypoints and descriptors, as the matcher sees them.
+
+        Same layout and conventions as get_ref_features(), for the frame last passed to
+        stabilize(); None before the first stabilize(), when detection found nothing, and for
+        'loftr'.
+        """
+        return self._features(self.cur_kpts, self.cur_desc)
+
+    @staticmethod
+    def _features(kpts, desc) -> Union[tuple, None]:
+        """
+        Copy keypoints and descriptors into (positions, descriptors) arrays, or return None.
+        """
+        if kpts is None or desc is None or len(kpts) == 0:
+            return None
+        pts = np.array([kpt.pt for kpt in kpts], dtype=np.float32).reshape(-1, 2)
+        return pts, np.array(desc, copy=True)
 
     def get_cur_num_keypoints(self) -> tuple:
         """

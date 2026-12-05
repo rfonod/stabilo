@@ -869,6 +869,120 @@ def test_match_quality_getters(images):
     assert isinstance(num_cur_kpts, int)
 
 
+@pytest.mark.parametrize('viz', [False, True])
+@pytest.mark.parametrize('downsample_ratio', [1.0, 0.5])
+def test_cur_matches_are_the_estimators_full_resolution_correspondences(images, downsample_ratio, viz):
+    """get_cur_matches() returns the estimator's matches and mask, in full-resolution pixels."""
+    cur_frame, ref_frame = images
+    stab = Stabilizer(downsample_ratio=downsample_ratio, mask_use=False, viz=viz)
+    stab.set_ref_frame(ref_frame)
+    assert stab.get_cur_matches() is None
+
+    stab.stabilize(cur_frame)
+    cur_pts, ref_pts, inlier_mask = stab.get_cur_matches()
+
+    assert cur_pts.dtype == ref_pts.dtype == np.float32
+    assert inlier_mask.dtype == bool
+    assert cur_pts.shape == ref_pts.shape == (stab.get_cur_num_matches(), 2)
+    assert inlier_mask.shape == (stab.get_cur_num_matches(),)
+    assert inlier_mask.sum() == stab.get_cur_inliers_count()
+
+    h, w = cur_frame.shape[:2]
+    assert cur_pts[:, 0].max() > w / 2 and cur_pts[:, 1].max() > h / 2
+    matrix = stab.get_cur_trans_matrix()
+    mapped = cv2.perspectiveTransform(cur_pts[inlier_mask].reshape(-1, 1, 2), matrix).reshape(-1, 2)
+    residuals = np.linalg.norm(mapped - ref_pts[inlier_mask], axis=1)
+    assert np.median(residuals) < stab.get_ransac_reproj_threshold()
+
+    stab.set_ref_frame(ref_frame)
+    again = stab.get_cur_matches()
+    np.testing.assert_array_equal(again[0], cur_pts)
+    np.testing.assert_array_equal(again[1], ref_pts)
+
+
+def test_cur_matches_are_copies(images):
+    cur_frame, ref_frame = images
+    stab = Stabilizer(downsample_ratio=1.0, mask_use=False)
+    stab.set_ref_frame(ref_frame)
+    stab.stabilize(cur_frame)
+
+    cur_pts, ref_pts, inlier_mask = stab.get_cur_matches()
+    cur_pts[:] = -1.0
+    ref_pts[:] = -1.0
+    inlier_mask[:] = False
+
+    fresh_cur, fresh_ref, fresh_mask = stab.get_cur_matches()
+    assert (fresh_cur >= 0).all() and (fresh_ref >= 0).all()
+    assert fresh_mask.sum() == stab.get_cur_inliers_count()
+
+
+@pytest.mark.parametrize('benchmark', [False, True])
+def test_cur_matches_are_none_after_a_failed_estimation(images, benchmark):
+    """A fallback matrix (last known, or the identity) is never paired with points."""
+    cur_frame, ref_frame = images
+    stab = Stabilizer(benchmark=benchmark, mask_use=False, downsample_ratio=1.0)
+    stab.set_ref_frame(ref_frame)
+    stab.stabilize(cur_frame)
+    assert stab.get_cur_matches() is not None
+
+    stab.stabilize(np.zeros_like(cur_frame))
+
+    assert stab.get_cur_inliers_count() is None
+    assert stab.get_cur_matches() is None
+
+
+@pytest.mark.parametrize('downsample_ratio', [1.0, 0.5])
+@pytest.mark.parametrize('detector_name', ['rsift', 'orb'])
+def test_features_are_the_matchers_full_resolution_inputs(images, detector_name, downsample_ratio):
+    """get_ref/cur_features() return the descriptors the matcher compares, at full-resolution positions."""
+    cur_frame, ref_frame = images
+    stab = Stabilizer(detector_name=detector_name, downsample_ratio=downsample_ratio, mask_use=False)
+    assert stab.get_ref_features() is None
+    stab.set_ref_frame(ref_frame)
+    assert stab.get_cur_features() is None
+    stab.stabilize(cur_frame)
+
+    ref_pts, ref_desc = stab.get_ref_features()
+    cur_pts, cur_desc = stab.get_cur_features()
+    n_ref, n_cur = stab.get_cur_num_keypoints()
+    assert ref_pts.dtype == cur_pts.dtype == np.float32
+    assert ref_pts.shape == (n_ref, 2) and ref_desc.shape[0] == n_ref
+    assert cur_pts.shape == (n_cur, 2) and cur_desc.shape[0] == n_cur
+    assert ref_desc.dtype == (np.uint8 if detector_name == 'orb' else np.float32)
+    np.testing.assert_array_equal(ref_desc, stab.ref_desc)
+
+    h, w = ref_frame.shape[:2]
+    assert ref_pts[:, 0].max() > w / 2 and ref_pts[:, 1].max() > h / 2
+
+    matched_cur, matched_ref, _ = stab.get_cur_matches()
+    assert np.isin(matched_ref.view(np.complex64), ref_pts.view(np.complex64)).all()
+    assert np.isin(matched_cur.view(np.complex64), cur_pts.view(np.complex64)).all()
+
+    ref_desc[:] = 0
+    assert stab.get_ref_features()[1].any()
+
+
+def test_features_exclude_masked_keypoints(images):
+    _, ref_frame = images
+    h, w = ref_frame.shape[:2]
+    stab = Stabilizer(detector_name='orb', downsample_ratio=1.0, mask_use=True, mask_margin_ratio=0.0)
+    stab.set_ref_frame(ref_frame, np.array([[w / 4, h / 2, w / 2, h]]), box_format='xywh')
+
+    pts, _ = stab.get_ref_features()
+    assert not (pts[:, 0] < w / 2 - 1).any()
+
+
+def test_cur_matches_affine(images):
+    cur_frame, ref_frame = images
+    stab = Stabilizer(transformation_type='affine', ransac_method=cv2.RANSAC, mask_use=False, downsample_ratio=1.0)
+    stab.set_ref_frame(ref_frame)
+    stab.stabilize(cur_frame)
+
+    cur_pts, ref_pts, inlier_mask = stab.get_cur_matches()
+    assert len(cur_pts) == len(ref_pts) == len(inlier_mask) == stab.get_cur_num_matches()
+    assert inlier_mask.sum() == stab.get_cur_inliers_count()
+
+
 # ---------------------------------------------------------------------------
 # CUDA GPU path tests. Skipped unless a CUDA-enabled OpenCV build with a
 # visible device is available -- see docs/cuda.md for building one.
