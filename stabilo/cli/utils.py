@@ -178,7 +178,7 @@ def add_stabilo_config_arguments(parser):
     return parser
 
 
-def separate_cli_arguments(cli_args):
+def separate_cli_arguments(cli_args, logger=None):
     """
     Get the command-line arguments and the corresponding keyword arguments for Stabilizer.
 
@@ -189,6 +189,7 @@ def separate_cli_arguments(cli_args):
     filtered out here against `Stabilizer.configurable_keys()`; forwarded, they would be
     reported as unrecognized arguments on every invocation. A `--custom-config` file is not
     filtered, since a typo in a user's configuration is what that report exists to surface.
+    A missing --custom-config file is logged to `logger`, when given, and exits with status 1.
     """
     args = argparse.Namespace(**vars(cli_args))
     configurable = Stabilizer.configurable_keys()
@@ -196,7 +197,12 @@ def separate_cli_arguments(cli_args):
 
     kwargs = {}
     if args.custom_config:
-        kwargs.update(load_config(args.custom_config))
+        try:
+            kwargs.update(load_config(args.custom_config))
+        except FileNotFoundError as e:
+            if logger is not None:
+                logger.error(e)
+            sys.exit(1)
     explicit_kwargs.pop('viz', None)
     kwargs.update(explicit_kwargs)
 
@@ -227,7 +233,7 @@ def load_tracks(args, logger):
 
     try:
         delimiter = detect_delimiter(tracks_filepath)
-        tracks = np.loadtxt(tracks_filepath, delimiter=delimiter)
+        tracks = np.loadtxt(tracks_filepath, delimiter=delimiter, ndmin=2)
     except Exception as e:
         logger.error(f'Error reading {tracks_filepath}: {e}')
         sys.exit(1)
@@ -252,7 +258,7 @@ def load_exclusion_masks(args, logger):
 
     try:
         delimiter = detect_delimiter(mask_filepath)
-        masks = np.loadtxt(mask_filepath, delimiter=delimiter)
+        masks = np.loadtxt(mask_filepath, delimiter=delimiter, ndmin=2)
         boxes = get_boxes(
             masks,
             args.mask_frame_idx,

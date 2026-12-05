@@ -333,3 +333,57 @@ def test_dl_resolution_suggestion_silences_the_warning(caplog, detector_name):
         stab._warn_dl_resolution()
 
     assert caplog.text == ''
+
+
+def _write_clip(path, w=128, h=96, n=6):
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*'mp4v'), 5.0, (w, h))
+    if not writer.isOpened():
+        pytest.skip('no available VideoWriter codec')
+    rng = np.random.default_rng(0)
+    for _ in range(n):
+        writer.write(rng.integers(0, 256, (h, w, 3), dtype=np.uint8))
+    writer.release()
+    if not path.exists():
+        pytest.skip('VideoWriter produced no file')
+
+
+def test_missing_custom_config_is_reported_and_exits_one(tmp_path, monkeypatch, caplog):
+    """It used to exit with status 1 and no message, because the CLI passed no logger."""
+    monkeypatch.setenv('STABILO_DISABLE_UPDATE_CHECK', '1')
+    video_path = tmp_path / 'clip.mp4'
+    _write_clip(video_path)
+    missing = tmp_path / 'missing.yaml'
+    with pytest.raises(SystemExit) as exc:
+        main(['video', str(video_path), '--save', '--no-mask', '--custom-config', str(missing)])
+    assert exc.value.code == 1
+    assert any(str(missing) in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize('subcommand', ['video', 'tracks'])
+def test_a_frame_processing_error_exits_one(tmp_path, monkeypatch, subcommand):
+    """An exception from the Stabilizer must not end the run with status 0."""
+    monkeypatch.setenv('STABILO_DISABLE_UPDATE_CHECK', '1')
+    video_path = tmp_path / 'clip.mp4'
+    _write_clip(video_path)
+    if subcommand == 'tracks':
+        np.savetxt(tmp_path / 'clip.txt', [[0, 1, 0, 64, 48, 10, 10, 0.9]], delimiter=',')
+
+    def fail(*args, **kwargs):
+        raise RuntimeError('boom')
+
+    monkeypatch.setattr(Stabilizer, 'stabilize', fail)
+    with pytest.raises(SystemExit) as exc:
+        main([subcommand, str(video_path), '--save', '--no-mask'])
+    assert exc.value.code == 1
+
+
+@pytest.mark.parametrize('subcommand', ['video', 'tracks'])
+def test_a_single_row_annotation_file_is_read(tmp_path, monkeypatch, subcommand):
+    """np.loadtxt returns a 1-D array for one row, which used to fail as 'too many indices'."""
+    monkeypatch.setenv('STABILO_DISABLE_UPDATE_CHECK', '1')
+    video_path = tmp_path / 'clip.mp4'
+    _write_clip(video_path)
+    np.savetxt(tmp_path / 'clip.txt', [[0, 1, 0, 64, 48, 10, 10, 0.9]], delimiter=',')
+    main([subcommand, str(video_path), '--save'])
+    suffix = 'txt' if subcommand == 'tracks' else ('avi' if WINDOWS else 'mp4')
+    assert (tmp_path / f'clip_stab.{suffix}').exists()

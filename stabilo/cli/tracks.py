@@ -192,6 +192,7 @@ def stabilize_tracks(args, kwargs, logger):
 
     except Exception as e:
         logger.error(f'Error processing frames: {e}')
+        sys.exit(1)
     else:
         save_stabilized_boxes(args, tracks, boxes_stab, logger)
     finally:
@@ -385,6 +386,6 @@ def run(args, logger):
     """
     Execute the 'tracks' subcommand.
     """
-    _, kwargs = separate_cli_arguments(args)
+    _, kwargs = separate_cli_arguments(args, logger)
     kwargs['logger'] = logger
     stabilize_tracks(args, kwargs, logger)
