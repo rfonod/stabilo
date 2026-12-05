@@ -285,7 +285,7 @@ If you use **Stabilo** in your research, software, or product, please cite the f
       author = {Fonod, Robert},
       title = {Stabilo: A Comprehensive Python Library for Video and Trajectory Stabilization with User-Defined Masks},
       year = {2026},
-      month = nov,
+      month = dec,
       version = {1.x.x},
       license = {MIT},
       doi = {10.5281/zenodo.12117092},

@@ -500,6 +500,8 @@ Match-quality statistics are also exposed through dedicated getters:
 - `get_cur_inliers_count() -> int | None` — number of inliers (or `None` if estimation failed or has not run yet).
 - `get_cur_num_matches() -> int | None` — total number of good matches fed to the estimator (denominator of inliers/total), or `None` if `stabilize()` has not yet been called.
 - `get_cur_num_keypoints() -> tuple` — `(num_reference_keypoints, num_current_keypoints)`.
+- `get_ref_features() -> tuple | None` and `get_cur_features() -> tuple | None` (v1.6.0) — `(pts, desc)` of the reference or current frame: keypoint positions as float32 `(N, 2)` in full-resolution pixels, and the descriptors exactly as the matcher compares them (float32 for SIFT, KAZE and the learning-based detectors, RootSIFT-normalized for `rsift`, packed `uint8` bits for ORB, BRISK and AKAZE). Masked keypoints are absent; copies are returned. `None` before the frame is set, when nothing was detected, and for the detector-free `loftr`. Use them for guided matching of your own.
+- `get_cur_matches() -> tuple | None` (v1.6.0) — `(cur_pts, ref_pts, inlier_mask)`: the filtered matches handed to the estimator as two float32 `(N, 2)` arrays in full-resolution pixel coordinates (whatever `downsample_ratio` is), and the estimator's bool `(N,)` inlier mask, so `inlier_mask.sum() == get_cur_inliers_count()`. Works with `viz=False` and for every detector, LoFTR included, and returns copies. `None` before the first `stabilize()` and after a failed estimation, so the points are never paired with a fallback matrix. Use it to check where the inliers lie in the frame, or to refit your own model on the correspondences.
 
 ---
 
