@@ -97,6 +97,21 @@ def add_stabilo_config_arguments(parser):
         help="filter type for the match filter [default: ratio]",
     )
     group.add_argument("--filter-ratio", "-fr", type=float, help="filter ratio for the match filter [default: 0.9]")
+    group.add_argument(
+        "--match-query-frame",
+        "-mqf",
+        type=str,
+        choices=Stabilizer.VALID_MATCH_QUERY_FRAMES,
+        help="frame whose descriptors are matched against the other's [default: reference]",
+    )
+    group.add_argument(
+        "--match-bidirectional",
+        "-mb",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="also match in the opposite direction and keep only the matches that survive the filter both "
+        "ways [default: False]",
+    )
 
     affine_methods = ", ".join(Stabilizer.describe_ransac_methods(Stabilizer.VALID_AFFINE_RANSAC_METHODS))
     group = parser.add_argument_group(

@@ -377,6 +377,20 @@ def test_a_frame_processing_error_exits_one(tmp_path, monkeypatch, subcommand):
     assert exc.value.code == 1
 
 
+def test_match_flags_reach_the_stabilizer(tmp_path):
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers(dest='command', required=True)
+    video_cli.configure_parser(subparsers)
+    clip = tmp_path / 'clip.mp4'
+    clip.touch()
+    args = parser.parse_args(['video', str(clip), '--save', '--match-bidirectional', '-mqf', 'current'])
+    _, kwargs = separate_cli_arguments(args)
+    assert kwargs['match_bidirectional'] is True
+    assert kwargs['match_query_frame'] == 'current'
+    _, kwargs = separate_cli_arguments(parser.parse_args(['video', str(clip), '--save']))
+    assert 'match_bidirectional' not in kwargs
+
+
 @pytest.mark.parametrize('subcommand', ['video', 'tracks'])
 def test_a_single_row_annotation_file_is_read(tmp_path, monkeypatch, subcommand):
     """np.loadtxt returns a 1-D array for one row, which used to fail as 'too many indices'."""

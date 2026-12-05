@@ -181,6 +181,8 @@ class Stabilizer:
             filter_ratio (float): Lowe's ratio for 'ratio', or the distance-threshold ratio for
                 'distance'.
             match_query_frame (str): Whose descriptors are the knnMatch query, 'reference' or 'current'.
+            match_bidirectional (bool): Also match in the opposite direction and keep only the matches
+                that survive the filter both ways. Ignored by 'lightglue' and 'loftr'.
             transformation_type (str): 'projective' (3x3 homography) or 'affine' (2x3, partial affine).
             ransac_method (int): OpenCV robust-estimation flag, a value of VALID_RANSAC_METHODS_DICT
                 (default 38, MAGSAC++). 'affine' supports only 4 (LMEDS) and 8 (RANSAC).
@@ -788,6 +790,9 @@ class Stabilizer:
         """
         Match two descriptor sets with the configured matcher and filter.
 
+        With match_bidirectional, only the matches that also survive the filter with desc2 as the
+        query are kept, in their desc1-query order.
+
         Returns:
             The surviving cv2.DMatch list, with desc1 as the query; empty if either set is None.
         """
@@ -805,6 +810,24 @@ class Stabilizer:
                 self.logger.warning(f'Only {len(good_matches)} good matches were found.')
             return list(good_matches)
 
+        good_matches = self._match_one_way(desc1, desc2)
+        cross_checked = self.matcher_name == 'bf' and self.filter_type != 'ratio' and not self.gpu
+        if self.match_bidirectional and good_matches and not cross_checked:
+            reverse = {(m.trainIdx, m.queryIdx) for m in self._match_one_way(desc2, desc1)}
+            good_matches = [m for m in good_matches if (m.queryIdx, m.trainIdx) in reverse]
+
+        if len(good_matches) <= self.min_good_match_count_warning:
+            self.logger.warning(f'Only {len(good_matches)} good matches were found.')
+
+        return good_matches
+
+    def _match_one_way(self, desc1: np.ndarray, desc2: np.ndarray) -> list:
+        """
+        Match desc1 (the query) against desc2 and apply the configured filter.
+
+        Returns:
+            The surviving cv2.DMatch list; empty if OpenCV fails to match.
+        """
         if self.gpu:
             if desc1 is self.ref_desc:
                 desc1 = self.ref_desc_gpu
@@ -848,9 +871,6 @@ class Stabilizer:
         except cv2.error as e:
             self.logger.error(f"Matches couldn't be found. \n Error: {e}")
             return []
-
-        if len(good_matches) <= self.min_good_match_count_warning:
-            self.logger.warning(f'Only {len(good_matches)} good matches were found.')
 
         return list(good_matches)
 
@@ -1319,6 +1339,8 @@ class Stabilizer:
             raise ValueError(
                 f"Invalid match_query_frame: {self.match_query_frame}. Choose from {self.VALID_MATCH_QUERY_FRAMES}"
             )
+        if not isinstance(self.match_bidirectional, bool):
+            raise ValueError(f"Invalid match_bidirectional: {self.match_bidirectional!r}. It should be True or False")
         if self.ransac_method not in self.VALID_RANSAC_METHODS_DICT.values():
             raise ValueError(
                 f"Invalid RANSAC method: {self.ransac_method}. Choose from {self.describe_ransac_methods()}"

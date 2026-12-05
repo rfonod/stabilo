@@ -28,6 +28,7 @@
   - [8. Configuration Parameters](#8-configuration-parameters)
   - [9. Feature Detectors](#9-feature-detectors)
   - [10. Feature Matching and Filtering](#10-feature-matching-and-filtering)
+    - [Bi-directional matching](#bi-directional-matching)
   - [11. Transformation Types and RANSAC Methods](#11-transformation-types-and-ransac-methods)
     - [Transformation types](#transformation-types)
     - [RANSAC methods (integer codes)](#ransac-methods-integer-codes)
@@ -301,6 +302,7 @@ All parameters can be passed as keyword arguments to `Stabilizer(...)` or set vi
 | `filter_type` | `'ratio'` | `none`, `ratio`, `distance` | Match filtering strategy |
 | `filter_ratio` | `0.9` | `(0, 1]` | Lowe's ratio (for `ratio`) or distance threshold ratio (for `distance`) |
 | `match_query_frame` | `'reference'` | `reference`, `current` | Which frame's descriptors form the `knnMatch` query (matching is asymmetric) |
+| `match_bidirectional` | `false` | `true`, `false` | Also match in the opposite direction and keep only the matches that survive the filter both ways (see section 10) |
 | `transformation_type` | `'projective'` | `projective`, `affine` | Geometric model |
 | `clahe` | `false` | `true`, `false` | Apply CLAHE contrast enhancement |
 | `downsample_ratio` | `0.5` | `(0, 1]` | Resize factor before feature extraction |
@@ -413,6 +415,14 @@ Three filtering strategies:
 | `distance` | Distance threshold: keep matches below `min_dist + (max_dist - min_dist) x filter_ratio` |
 
 `knnMatch` is asymmetric, so the set of surviving matches depends on which descriptors are used as the query. By default (`match_query_frame='reference'`) the reference frame's descriptors are the query; set `match_query_frame='current'` to query with the current frame's descriptors instead. The estimated transform still maps current → reference in both cases.
+
+### Bi-directional matching
+
+`match_bidirectional=True` makes the match symmetric: the descriptors are matched in both directions, each direction is filtered on its own, and a match survives only if the opposite direction keeps the same pair. With the ratio test this is the mutual-nearest-neighbour check combined with Lowe's ratio in both directions. It costs a second matching pass and returns fewer, more reliable correspondences; the surviving matches keep the order of the `match_query_frame` direction.
+
+It changes nothing for `bf` with `filter_type='none'` or `'distance'` on the CPU, which already cross-checks (so the second pass is skipped), and it is ignored by `lightglue`, which filters its own matches, and by the detector-free `loftr`. On the bundled test pair it cut the ORB/BF ratio-test matches from 491 to 91 and the SIFT ones from 144 to 62. Whether that helps accuracy depends on the scene, so evaluate it on your own data (for example with [Stabilo Benchmark](https://github.com/rfonod/stabilo-benchmark)) before enabling it.
+
+From the CLI: `--match-bidirectional` (and `--match-query-frame current`).
 
 ---
 
