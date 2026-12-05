@@ -12,7 +12,7 @@
 
 ## Installation
 
-Stabilo needs Python 3.11 to 3.13:
+Stabilo needs Python 3.11 to 3.14:
 
 ```bash
 pip install stabilo

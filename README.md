@@ -19,7 +19,7 @@
 
 ## Installation
 
-It is recommended to create and activate a **Python virtual environment** (Python >= 3.11 and <= 3.13) first:
+It is recommended to create and activate a **Python virtual environment** (Python >= 3.11 and <= 3.14) first:
 
 ```bash
 python3.11 -m venv .venv
