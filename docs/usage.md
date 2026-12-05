@@ -135,7 +135,8 @@ trans_matrix      = stabilizer.get_cur_trans_matrix()        # 3x3 or 2x3 matrix
 
 ### Key constraints
 
-- `set_ref_frame(...)` **must** be called before `stabilize(...)`.
+- `set_ref_frame(...)` **must** be called before `stabilize(...)`; otherwise `stabilize(...)` raises `RuntimeError`.
+- Invalid input raises instead of ending the process: a `None` frame or boxes that do not fit their `box_format` raise `ValueError` (before v1.5.0 they called `sys.exit(1)`).
 - All frames passed to `stabilize(...)` are aligned to the single reference frame; call `set_ref_frame(...)` again to change the anchor.
 - If a transformation cannot be estimated (too few matches), Stabilo falls back to the last known transformation matrix (or `None` if no previous matrix exists).
 

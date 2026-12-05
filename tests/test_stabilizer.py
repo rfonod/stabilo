@@ -986,3 +986,42 @@ def test_gpu_vs_cpu_produce_comparable_results(images):
     assert cpu_inliers is not None and gpu_inliers is not None
     assert gpu_inliers > 0
     assert gpu_inliers >= cpu_inliers * 0.2
+
+
+@pytest.mark.parametrize('method', ['set_ref_frame', 'stabilize'])
+def test_none_frame_raises_value_error(images, method):
+    """A library call must raise, not exit the caller's process."""
+    stab = Stabilizer()
+    stab.set_ref_frame(images[1])
+    with pytest.raises(ValueError, match='frame is None'):
+        getattr(stab, method)(None)
+
+
+@pytest.mark.parametrize('call', ['stabilize', 'create_binary_mask', 'warp_frame'])
+def test_use_before_reference_raises_runtime_error(images, call):
+    stab = Stabilizer(mask_use=False)
+    args = {
+        'stabilize': (images[0],),
+        'create_binary_mask': (np.array([[10, 10, 5, 5]]), 'xywh'),
+        'warp_frame': (images[0],),
+    }[call]
+    with pytest.raises(RuntimeError, match='Reference frame is not set'):
+        getattr(stab, call)(*args)
+
+
+@pytest.mark.parametrize(
+    'boxes, box_format',
+    [
+        (np.array([[10, 10, 5, 5]]), 'not-a-format'),
+        (np.array([[10, 10, 5, 5]]), 'circle'),
+        (np.zeros((2, 3, 4)), 'polygon'),
+        (np.array([[10, 10, 20, 20]]), 'polygon'),
+        ([np.zeros((3, 3))], 'polygon'),
+        ([np.zeros((2, 2))], 'polygon'),
+    ],
+)
+def test_malformed_boxes_raise_value_error(images, boxes, box_format):
+    stab = Stabilizer()
+    stab.set_ref_frame(images[1])
+    with pytest.raises(ValueError):
+        stab.create_binary_mask(boxes, box_format)

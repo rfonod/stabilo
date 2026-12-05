@@ -4,7 +4,6 @@
 import functools
 import logging
 import os
-import sys
 import time
 
 import numpy as np
@@ -57,7 +56,10 @@ def timer(profiling: bool = False):
 
 def load_config(cfg_filepath: str, logger: logging.Logger = None) -> dict:
     """
-    Load the configuration file
+    Load a YAML configuration file.
+
+    Raises:
+        FileNotFoundError: If the file does not exist.
     """
     try:
         with open(cfg_filepath, 'r') as f:
@@ -65,7 +67,7 @@ def load_config(cfg_filepath: str, logger: logging.Logger = None) -> dict:
     except FileNotFoundError:
         if logger is not None:
             logger.error(f"Configuration file {cfg_filepath} not found.")
-        sys.exit(1)
+        raise FileNotFoundError(f"Configuration file {cfg_filepath} not found.") from None
     return config
 
 
